@@ -1,0 +1,167 @@
+travel-pwa-app/
+├── index.html
+├── package.json
+├── tailwind.config.js          # Tailwind 核心樣式自訂配置
+├── tsconfig.json
+├── vite.config.ts
+└── src/
+    ├── main.tsx                # 應用程式入口
+    ├── index.css               # 全域樣式與手帳格紋紋理配置
+    ├── App.tsx                 # 根組件與 Tab 切換中心
+    ├── firebase.ts             # Firebase 初始化與離線存取配置
+    │
+    ├── types/                  # 全域 TypeScript 型別定義
+    │   └── index.ts            # 行程、記帳、預訂、日誌型別
+    │
+    ├── constants/              # 靜態常數與預設小手冊資料
+    │   └── handbookData.ts     # 預灌 6/18-6/22 航班、船班、飯店初始資料
+    │
+    ├── hooks/                  # 自訂 React Hooks (即時資料同步與圖片壓縮)
+    │   ├── useAuth.ts          # 匿名登入邏輯
+    │   ├── useFirestore.ts     # CRUD 即時監聽與同步
+    │   └── useStorage.ts       # 圖片前端壓縮與上傳儲存
+    │
+    └── components/             # 核心組件庫
+        ├── Layout/             # 全域佈局組件
+        │   ├── Header.tsx      # 頂部倒數計時與 Banner
+        │   └── BottomNav.tsx   # 手機版固定底部導覽列 (6個 Tab)
+        │
+        ├── Common/             # 跨模組通用組件
+        │   ├── ToyCard.tsx     # 具有 4px 立體軟陰影的通用卡片容器
+        │   └── PinModal.tsx    # 機密資訊保護的簡單 PIN 碼解鎖視窗
+        │
+        ├── Schedule/           # 1. 行程模組
+        │   ├── DateSelector.tsx
+        │   ├── Timeline.tsx
+        │   └── WeatherCard.tsx
+        │
+        ├── Bookings/           # 2. 預訂模組 (登機證樣式)
+        │   ├── TicketCard.tsx  # 航班、船班專用登機證
+        │   ├── HotelCard.tsx   # 住宿分攤計算器
+        │   └── CarRental.tsx   # 租車點擊導航卡片
+        │
+        ├── Expense/            # 3. 記帳模組
+        │   ├── Dashboard.tsx   # 多幣別總支出儀表板
+        │   ├── ExpenseForm.tsx # 專門限制數字鍵盤的輸入表單
+        │   └── ExpenseList.tsx
+        │
+        ├── Journal/            # 4. 日誌模組
+        │   ├── JournalGrid.tsx # Instagram 瀑布流風格
+        │   └── PostEditor.tsx  # 圖文創作器 (支援壓縮多圖上傳)
+        │
+        ├── Planning/           # 5. 準備模組
+        │   ├── TodoList.tsx    # 任務指派清單
+        │   └── Checklist.tsx   # 行李與伴手禮清單
+        │
+        └── Members/            # 6. 成員模組
+            └── MemberList.tsx  # 成員頭像與基礎資料管理
+/** @type {import('tailwindcss').Config} */
+export default {
+  content: [
+    "./index.html",
+    "./src/**/*.{js,ts,jsx,tsx}",
+  ],
+  theme: {
+    extend: {
+      colors: {
+        // 日系溫暖手帳與玩具風格色彩系統
+        toy: {
+          bg: '#F7F4EB',       // 溫暖米色手帳底色
+          paper: '#FFFFFF',    // 紙張純白
+          ink: '#2C2A29',      // 質感深褐墨水色 (取代死板純黑)
+          yellow: '#F4B251',   // 警長胡迪黃
+          green: '#6BBF7C',    // 大地草原綠
+          blue: '#5AA9E6',     // 歡樂蛋頭先生藍
+          red: '#E45757',      // 草莓熊亮紅
+          clay: '#E0E5D5',     // 手帳陰影黏土色
+        }
+      },
+      boxShadow: {
+        // 自定義 4px 軟邊或立體硬質黏土陰影，完美符合 Neo-brutalism/手帳手感
+        'toy-sm': '2px 2px 0px #E0E5D5',
+        'toy-md': '4px 4px 0px #E0E5D5',
+        'toy-lg': '6px 6px 0px #E0E5D5',
+        'toy-active': '1px 1px 0px #E0E5D5',
+      },
+      borderRadius: {
+        'toy': '20px',         // 大圓角 UI 規範
+      },
+      fontFamily: {
+        // 優先呼叫圓體或無襯線溫暖字型
+        sans: ['Comfortaa', 'Quicksand', 'Noto Sans TC', 'sans-serif'],
+      }
+    },
+  },
+  plugins: [],
+}
+import { initializeApp } from 'firebase/app';
+import { getAuth } from 'firebase/auth';
+import { 
+  initializeFirestore, 
+  enableIndexedDbPersistence, 
+  CACHE_SIZE_UNLIMITED 
+} from 'firebase/firestore';
+import { getStorage } from 'firebase/storage';
+
+// 替換為你的 Firebase 專案憑證資料
+const firebaseConfig = {
+  apiKey: "YOUR_API_KEY",
+  authDomain: "YOUR_AUTH_DOMAIN",
+  projectId: "YOUR_PROJECT_ID",
+  storageBucket: "YOUR_STORAGE_BUCKET",
+  messagingSenderId: "YOUR_MESSAGING_SENDER_ID",
+  appId: "YOUR_APP_ID"
+};
+
+// 初始化 Firebase 核心
+const app = initializeApp(firebaseConfig);
+
+// 初始化 Authentication & Storage
+export const auth = getAuth(app);
+export const storage = getStorage(app);
+
+// 初始化 Firestore，並精準配置快取容量為無限制
+export const db = initializeFirestore(app, {
+  cacheSizeBytes: CACHE_SIZE_UNLIMITED
+});
+
+// 開通 Firestore 離線持久化硬碟機制 (關鍵功能：處理離線狀態)
+if (typeof window !== 'undefined') {
+  enableIndexedDbPersistence(db).catch((err) => {
+    if (err.code === 'failed-precondition') {
+      // 代表使用者開啟了多個瀏覽器分頁，快取只能在其中一個分頁生效
+      console.warn('Firestore 離線快取失敗：多個分頁同時開啟中');
+    } else if (err.code === 'unimplemented') {
+      // 該瀏覽器不支援 IndexedDB 快取 (例如極其古老的瀏覽器)
+      console.warn('目前瀏覽器不支援 Firestore 離線快取');
+    }
+  });
+}@import url('https://fonts.googleapis.com/css2?family=Comfortaa:wght@400;700&family=Noto+Sans+TC:wght@400;500;700;900&display=swap');
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  body {
+    @apply bg-toy-bg text-toy-ink font-sans selection:bg-toy-yellow/30;
+    /* 建立日系手帳淡淡的網格背景效果 */
+    background-image: 
+      linear-gradient(to right, rgba(224, 229, 213, 0.2) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(224, 229, 213, 0.2) 1px, transparent 1px);
+    background-size: 20px 20px;
+    -webkit-tap-highlight-color: transparent; /* 移除手機網頁點擊時的藍色高亮陰影 */
+  }
+}
+
+/* 玩具總動員風格全域通用按鈕回饋動畫 */
+@layer components {
+  .btn-toy {
+    @apply border-2 border-toy-ink bg-toy-paper text-toy-ink font-bold 
+           rounded-toy shadow-toy-md active:shadow-toy-active 
+           active:translate-x-[3px] active:translate-y-[3px] 
+           transition-all duration-100 ease-out flex items-center justify-center;
+  }
+}# 本地快速建立專案指令範例
+npm create vite@latest travel-pwa-app -- --template react-ts
+cd travel-pwa-app
+npm install tailwindcss postcss autoprefixer firebase @fortawesome/react-fontawesome @fortawesome/free-solid-svg-icons
